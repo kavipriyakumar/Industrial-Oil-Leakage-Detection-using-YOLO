@@ -1,0 +1,49 @@
+import cv2
+from ultralytics import YOLO
+import requests
+
+# Load YOLOv8 model (your trained model)
+model = YOLO("best.pt")
+
+# Use system webcam (0 = default camera)
+cap = cv2.VideoCapture(0)
+
+# ESP8266 endpoint
+esp8266_url = "http://10.112.210.189/yolo_alert"
+
+while True:
+    ret, frame = cap.read()
+    if not ret:
+        print("Camera not available")
+        break
+
+    # Run YOLO detection
+    results = model(frame)
+
+    # Draw detections on frame
+    annotated_frame = results[0].plot()
+
+    for box in results[0].boxes:
+        cls = int(box.cls[0])
+        conf = float(box.conf[0])
+        label = model.names[cls]
+
+        print(f"Detected: {label} ({conf:.2f})")
+
+        # Send alert for ANY detected label above confidence threshold
+        if conf > 0.6:  
+            try:
+                resp = requests.get(f"{esp8266_url}?alert={label}")
+                print(f"✅ Alert sent to ESP8266: {label}, Response: {resp.status_code}")
+            except Exception as e:
+                print(f"❌ Could not reach ESP8266: {e}")
+
+    # Show live detections
+    cv2.imshow("YOLOv8 Detection", annotated_frame)
+
+    # Press ESC to quit
+    if cv2.waitKey(1) == 27:
+        break
+
+cap.release()
+cv2.destroyAllWindows()
